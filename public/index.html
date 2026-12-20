@@ -4,10 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#090a0c" />
-    <title>ClipNova — AI Video Clipper</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
+    <title>ClipNova — YouTube Clip Planner</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -28,9 +26,9 @@
       </header>
 
       <section class="hero">
-        <div class="eyebrow"><span></span> AI-powered</div>
-        <h1>Turn videos into <em>viral clips</em></h1>
-        <p>Drop a YouTube link and let AI find your best moments.</p>
+        <div class="eyebrow"><span></span> YouTube clip planner</div>
+        <h1>Find moments worth <em>sharing</em></h1>
+        <p>Preview a YouTube video and create shareable timestamp links.</p>
       </section>
 
       <section class="composer" aria-label="Video URL">
@@ -39,7 +37,7 @@
           <input id="urlInput" type="url" placeholder="Paste YouTube link here..." autocomplete="url" />
         </div>
         <button class="primary-button" id="generateButton">
-          <span>Generate clips</span>
+          <span>Find moments</span>
           <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg>
         </button>
       </section>
@@ -55,17 +53,28 @@
 
       <section class="status" id="status" aria-live="polite"></section>
 
+      <section class="player-panel" id="playerPanel" hidden>
+        <div class="youtube-player" id="youtubePlayer"></div>
+        <p>Video playback stays in YouTube's official player. This app doesn't download or re-encode YouTube videos.</p>
+      </section>
+
       <section class="results" id="results" hidden>
         <div class="results-heading">
           <div>
-            <span class="results-kicker">Your clips</span>
-            <h2 id="resultTitle">Top moments</h2>
+            <span class="results-kicker">Suggested time ranges</span>
+            <h2 id="resultTitle">Video moments</h2>
           </div>
-          <span class="clip-count" id="clipCount">0 clips</span>
+          <span class="clip-count" id="clipCount">0 moments</span>
         </div>
+        <p class="suggestion-note">These are evenly spaced starting points, not AI-ranked highlights. Choose a moment to preview it, then copy a timestamp link.</p>
         <div class="clip-grid" id="clipGrid"></div>
       </section>
     </main>
+    <script>
+      window.onYouTubeIframeAPIReady = () => {
+        window.dispatchEvent(new Event("youtube-iframe-api-ready"));
+      };
+    </script>
     <script src="/app.js"></script>
   </body>
 </html>
