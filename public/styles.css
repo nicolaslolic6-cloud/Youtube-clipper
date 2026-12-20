@@ -460,6 +460,12 @@ body.light .clip-action { background: #eeeef3; color: #17171b; }
 .upload-results { margin-top: 24px; }
 .upload-results[hidden], .render-preview[hidden] { display: none; }
 .upload-results .results-heading, .render-preview .results-heading { margin-bottom: 14px; }
+.clip-reason {
+  margin: 3px 0 7px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
 .render-preview {
   margin-top: 24px;
   padding-top: 20px;

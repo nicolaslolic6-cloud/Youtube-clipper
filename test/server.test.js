@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { after, before, test } = require("node:test");
 const { spawn } = require("node:child_process");
+const http = require("node:http");
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const os = require("node:os");
@@ -9,9 +10,13 @@ const ffmpegPath = require("ffmpeg-static");
 const {
   app,
   buildAssSubtitles,
+  buildCandidateMoments,
   createApp,
   getYouTubeVideoId,
-  makeSuggestions
+  makeSuggestions,
+  rankWithOllama,
+  transcribeWithWhisper,
+  validateRankedMoments
 } = require("../server");
 
 let server;
@@ -88,23 +93,13 @@ test("reports invalid links and clearly refuses YouTube video-file exports", asy
   assert.match((await exportResponse.json()).error, /does not provide this app with a video file/);
 });
 
-test("clearly reports when the speech-to-text service is not configured", async () => {
+test("reports local model readiness without requiring a paid API key", async () => {
   const configResponse = await fetch(`${baseUrl}/api/config`);
   assert.equal(configResponse.status, 200);
   const config = await configResponse.json();
-  assert.equal(config.transcriptionConfigured, Boolean(process.env.OPENAI_API_KEY));
-
-  if (!process.env.OPENAI_API_KEY) {
-    const uploadResponse = await fetch(`${baseUrl}/api/uploads`, {
-      method: "POST",
-      headers: {
-        "content-type": "video/mp4",
-        "x-rights-confirmed": "true"
-      }
-    });
-    assert.equal(uploadResponse.status, 503);
-    assert.match((await uploadResponse.json()).error, /Set OPENAI_API_KEY/);
-  }
+  assert.equal(typeof config.whisperReady, "boolean");
+  assert.equal(typeof config.momentModelReady, "boolean");
+  assert.equal(config.momentModel, process.env.OLLAMA_MODEL || "qwen2.5:3b");
 });
 
 test("builds animated captions and highlights content words in yellow", () => {
@@ -120,22 +115,81 @@ test("builds animated captions and highlights content words in yellow", () => {
   assert.match(ass, /\\1c&H0000FFFF&/);
 });
 
+test("uses a local model's ranking instead of evenly spaced final selections", () => {
+  const segments = [
+    { start: 5, end: 9, text: "The story starts with a setup." },
+    { start: 64, end: 70, text: "Nobody expected the surprise reveal." },
+    { start: 151, end: 156, text: "Then the team wins the challenge." }
+  ];
+  const candidates = buildCandidateMoments(segments, 240, 30);
+  assert.ok(candidates.length >= 2);
+
+  const chosen = validateRankedMoments([
+    { id: candidates.at(-1).id, score: 97, reason: "A clear payoff and surprise." },
+    { id: "invented-id", score: 100, reason: "Invalid timestamp." }
+  ], candidates, 240);
+  assert.equal(chosen.length, 1);
+  assert.equal(chosen[0].start, candidates.at(-1).start);
+  assert.equal(chosen[0].score, 97);
+  assert.notEqual(chosen[0].start, 0);
+});
+
 test("uploads an authorized video, renders a vertical captioned preview, and downloads MP4", async t => {
   const directory = await fsp.mkdtemp(path.join(os.tmpdir(), "clipnova-test-"));
   const sourcePath = path.join(directory, "source.mp4");
   const outputPath = path.join(directory, "rendered.mp4");
+  const fakeWhisperPath = path.join(directory, "fake-whisper-cli");
+  const fakeModelPath = path.join(directory, "fake-whisper-model.bin");
+  await fsp.writeFile(fakeModelPath, "test-model");
+  await fsp.writeFile(fakeWhisperPath, `#!${process.execPath}
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+const outputPrefix = args[args.indexOf("-of") + 1];
+fs.writeFileSync(outputPrefix + ".json", JSON.stringify({
+  transcription: [{
+    offsets: { from: 100, to: 1500 },
+    text: "The incredible moment."
+  }]
+}));
+`);
+  await fsp.chmod(fakeWhisperPath, 0o755);
+
+  let modelRequest;
+  const modelServer = http.createServer((request, response) => {
+    let body = "";
+    request.setEncoding("utf8");
+    request.on("data", chunk => { body += chunk; });
+    request.on("end", () => {
+      modelRequest = JSON.parse(body);
+      const input = JSON.parse(modelRequest.messages[1].content);
+      const candidate = input.candidates.at(-1);
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({
+        message: {
+          content: JSON.stringify({
+            clips: [{ id: candidate.id, score: 93, reason: "A locally ranked highlight." }]
+          })
+        }
+      }));
+    });
+  });
+  modelServer.listen(0, "127.0.0.1");
+  await new Promise(resolve => modelServer.once("listening", resolve));
+  const modelBase = `http://127.0.0.1:${modelServer.address().port}`;
+
   const testApp = createApp({
     ffmpeg: ffmpegPath,
-    transcribeAudio: async audioPath => {
-      assert.ok((await fsp.stat(audioPath)).size > 0);
-      return {
-        words: [
-          { word: "The", start: 0.1, end: 0.4 },
-          { word: "incredible", start: 0.4, end: 1.0 },
-          { word: "moment", start: 1.0, end: 1.5 }
-        ]
-      };
-    }
+    checkWhisper: async () => true,
+    checkRanker: async () => true,
+    transcribeAudio: audioPath => transcribeWithWhisper(audioPath, {
+      command: fakeWhisperPath,
+      model: fakeModelPath
+    }),
+    rankMoments: input => rankWithOllama({
+      ...input,
+      baseUrl: modelBase,
+      model: "test-local-model"
+    })
   });
   const testServer = testApp.listen(0, "127.0.0.1");
   await new Promise(resolve => testServer.once("listening", resolve));
@@ -143,6 +197,7 @@ test("uploads an authorized video, renders a vertical captioned preview, and dow
 
   t.after(async () => {
     await new Promise(resolve => testServer.close(resolve));
+    await new Promise(resolve => modelServer.close(resolve));
     await fsp.rm(directory, { recursive: true, force: true });
   });
 
@@ -183,8 +238,15 @@ test("uploads an authorized video, renders a vertical captioned preview, and dow
     body: JSON.stringify({ duration: 2.5, clipLength: 30 })
   });
   assert.equal(suggestionsResponse.status, 200);
+  assert.equal(modelRequest.model, "test-local-model");
+  assert.match(JSON.parse(modelRequest.messages[1].content).candidates[0].transcript, /incredible moment/);
   const { clips } = await suggestionsResponse.json();
-  assert.deepEqual(clips, [{ start: 0, end: 2 }]);
+  assert.deepEqual(clips, [{
+    start: 0,
+    end: 2.5,
+    score: 93,
+    reason: "A locally ranked highlight."
+  }]);
 
   const renderResponse = await fetch(`${testBase}/api/uploads/${uploadId}/render`, {
     method: "POST",
@@ -225,6 +287,6 @@ test("uploads an authorized video, renders a vertical captioned preview, and dow
 
   const downloadResponse = await fetch(`${testBase}${rendered.downloadUrl}`);
   assert.equal(downloadResponse.status, 200);
-  assert.match(downloadResponse.headers.get("content-disposition"), /clipnova-0-2\.mp4/);
+  assert.match(downloadResponse.headers.get("content-disposition"), /clipnova-0-3\.mp4/);
   assert.ok(Number(downloadResponse.headers.get("content-length")) > 1000);
 });

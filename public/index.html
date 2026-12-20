@@ -66,7 +66,7 @@
           </div>
           <span class="clip-count" id="clipCount">0 moments</span>
         </div>
-        <p class="suggestion-note">These are evenly spaced starting points, not AI-ranked highlights. Choose a moment to preview it, then copy a timestamp link.</p>
+        <p class="suggestion-note">YouTube's embedded player does not expose a transcript or video file for analysis. These draft timestamps are not AI-ranked; upload an authorized video below for local AI-selected moments and MP4 export.</p>
         <div class="clip-grid" id="clipGrid"></div>
       </section>
 
@@ -79,7 +79,7 @@
           <span class="format-badge">9:16 · 1080p</span>
         </div>
         <p class="upload-description">
-          Upload an MP4, MOV, or WebM you own or have permission to edit. ClipNova transcribes the selected audio with OpenAI, then burns animated captions into a vertical MP4. YouTube links stay in YouTube's player and cannot be exported here.
+          Upload an MP4, MOV, or WebM you own or have permission to edit. Local Whisper transcribes speech and Ollama ranks compelling moments from the transcript (not visual scene analysis); captions are burned into vertical MP4s. YouTube links stay in YouTube's player and cannot be exported here.
         </p>
         <label class="file-picker" for="videoFile">
           <span id="fileName">Choose a video from your phone or computer</span>
@@ -88,7 +88,7 @@
         </label>
         <label class="permission-check">
           <input id="rightsConsent" type="checkbox" />
-          <span>I own this video or have permission to edit it, and I consent to sending the selected clip's audio to OpenAI for transcription.</span>
+          <span>I own this video or have permission to edit it. Local models on the ClipNova server will process it; it will not be sent to a paid third-party AI API.</span>
         </label>
         <button class="primary-button upload-button" id="uploadButton" disabled>
           <span>Upload & find moments</span>

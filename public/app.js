@@ -288,14 +288,19 @@ let uploadReady = false;
 fetch("/api/config")
   .then(response => response.json())
   .then(config => {
-    uploadReady = Boolean(config.transcriptionConfigured);
-    uploadConfig.textContent = uploadReady
-      ? `Automatic captions are ready. The selected clip's audio is sent to OpenAI for transcription. Max upload: ${Math.floor(config.maxUploadBytes / (1024 * 1024))} MB.`
-      : "Captioning is not configured on this server. The server owner must set OPENAI_API_KEY to enable uploads and exports.";
+    uploadReady = Boolean(config.whisperReady && config.momentModelReady);
+    if (uploadReady) {
+      uploadConfig.textContent = `Local AI is ready (${config.whisperModel}, ${config.momentModel}). Transcription and highlight ranking run on the ClipNova server. Max upload: ${Math.floor(config.maxUploadBytes / (1024 * 1024))} MB.`;
+    } else {
+      const missing = [];
+      if (!config.whisperReady) missing.push("whisper.cpp and a Whisper model");
+      if (!config.momentModelReady) missing.push(`Ollama with ${config.momentModel}`);
+      uploadConfig.textContent = `Local AI is not ready: install/configure ${missing.join(" and ")} on the server. No paid API key is used.`;
+    }
     updateUploadButton();
   })
   .catch(() => {
-    uploadConfig.textContent = "Could not check the caption service. Refresh the page and try again.";
+    uploadConfig.textContent = "Could not check local AI services. Refresh the page and try again.";
   });
 
 videoFileInput.addEventListener("change", () => {
@@ -347,8 +352,9 @@ function renderUploadClips(clips) {
         <span class="time-badge">${formatTime(clip.end - clip.start)}</span>
       </div>
       <div class="clip-info">
-        <h3>Moment ${index + 1}</h3>
+        <h3>AI pick · ${clip.score}%</h3>
         <div class="clip-meta"><span>${formatTime(clip.start)}–${formatTime(clip.end)}</span></div>
+        <p class="clip-reason">${escapeHtml(clip.reason)}</p>
         <button class="clip-action render-clip-button" type="button" data-index="${index}">
           Render captioned preview
         </button>
@@ -396,7 +402,7 @@ uploadButton.addEventListener("click", async () => {
     const uploaded = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(uploaded.error || `Upload failed (${response.status}).`);
 
-    setUploadStatus("Finding clip ranges...");
+    setUploadStatus("Transcribing speech locally and ranking moments with local AI...");
     const suggestions = await postJson(`/api/uploads/${uploaded.uploadId}/suggestions`, {
       duration,
       clipLength: selectedLength
@@ -409,7 +415,7 @@ uploadButton.addEventListener("click", async () => {
     };
     uploadTitle.textContent = file.name;
     renderUploadClips(uploadData.clips);
-    setUploadStatus(`${suggestions.durationLabel} video uploaded. Render a moment to transcribe speech and preview the finished captions.`);
+    setUploadStatus(`${suggestions.durationLabel} video analyzed by local Whisper and AI. Pick a moment to render captions.`);
   } catch (error) {
     setUploadStatus(error.message, true);
   } finally {
@@ -424,11 +430,12 @@ uploadClipGrid.addEventListener("click", async event => {
 
   const clip = uploadData.clips[Number(button.dataset.index)];
   button.disabled = true;
-  button.textContent = "Transcribing & rendering...";
-  setUploadStatus("Generating speech captions and rendering a vertical MP4. This can take a few minutes...");
+  button.textContent = "Rendering vertical MP4...";
+  setUploadStatus("Burning captions into a vertical MP4. This may take a few minutes...");
 
   try {
     const result = await postJson(`/api/uploads/${uploadData.uploadId}/render`, clip);
+    button.textContent = "Preview ready";
     activeExport = result;
     previewTitle.textContent = `${uploadData.filename} · ${formatTime(clip.start)}–${formatTime(clip.end)}`;
     downloadButton.disabled = true;
