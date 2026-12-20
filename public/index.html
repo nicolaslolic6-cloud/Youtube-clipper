@@ -69,6 +69,60 @@
         <p class="suggestion-note">These are evenly spaced starting points, not AI-ranked highlights. Choose a moment to preview it, then copy a timestamp link.</p>
         <div class="clip-grid" id="clipGrid"></div>
       </section>
+
+      <section class="upload-panel" aria-label="Create captioned vertical videos">
+        <div class="upload-heading">
+          <div>
+            <span class="results-kicker">Captioned MP4 export</span>
+            <h2>Make vertical clips from your video</h2>
+          </div>
+          <span class="format-badge">9:16 · 1080p</span>
+        </div>
+        <p class="upload-description">
+          Upload an MP4, MOV, or WebM you own or have permission to edit. ClipNova transcribes the selected audio with OpenAI, then burns animated captions into a vertical MP4. YouTube links stay in YouTube's player and cannot be exported here.
+        </p>
+        <label class="file-picker" for="videoFile">
+          <span id="fileName">Choose a video from your phone or computer</span>
+          <span class="file-picker-button">Browse files</span>
+          <input id="videoFile" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" />
+        </label>
+        <label class="permission-check">
+          <input id="rightsConsent" type="checkbox" />
+          <span>I own this video or have permission to edit it, and I consent to sending the selected clip's audio to OpenAI for transcription.</span>
+        </label>
+        <button class="primary-button upload-button" id="uploadButton" disabled>
+          <span>Upload & find moments</span>
+          <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg>
+        </button>
+        <p class="upload-footnote" id="uploadConfig">Checking caption service configuration…</p>
+        <p class="upload-status" id="uploadStatus" role="status" aria-live="polite"></p>
+
+        <section class="upload-results" id="uploadResults" hidden>
+          <div class="results-heading">
+            <div>
+              <span class="results-kicker">Ready to render</span>
+              <h3 id="uploadTitle">Video moments</h3>
+            </div>
+            <span class="clip-count" id="uploadClipCount">0 moments</span>
+          </div>
+          <div class="clip-grid" id="uploadClipGrid"></div>
+        </section>
+
+        <section class="render-preview" id="renderPreview" hidden>
+          <div class="results-heading">
+            <div>
+              <span class="results-kicker">Burned-in captions</span>
+              <h3 id="previewTitle">Clip preview</h3>
+            </div>
+            <span class="format-badge">MP4 · 9:16</span>
+          </div>
+          <video id="renderedVideo" controls playsinline preload="metadata"></video>
+          <button class="primary-button download-button" id="downloadButton" disabled>
+            <span>Download MP4</span>
+          </button>
+          <p class="upload-footnote">Preview the finished video above before downloading it to your device.</p>
+        </section>
+      </section>
     </main>
     <script>
       window.onYouTubeIframeAPIReady = () => {

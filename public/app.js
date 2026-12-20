@@ -7,9 +7,24 @@ const playerPanel = document.querySelector("#playerPanel");
 const clipGrid = document.querySelector("#clipGrid");
 const clipCount = document.querySelector("#clipCount");
 const resultTitle = document.querySelector("#resultTitle");
+const videoFileInput = document.querySelector("#videoFile");
+const rightsConsent = document.querySelector("#rightsConsent");
+const uploadButton = document.querySelector("#uploadButton");
+const uploadConfig = document.querySelector("#uploadConfig");
+const uploadStatus = document.querySelector("#uploadStatus");
+const uploadResults = document.querySelector("#uploadResults");
+const uploadClipGrid = document.querySelector("#uploadClipGrid");
+const uploadClipCount = document.querySelector("#uploadClipCount");
+const uploadTitle = document.querySelector("#uploadTitle");
+const renderPreview = document.querySelector("#renderPreview");
+const renderedVideo = document.querySelector("#renderedVideo");
+const previewTitle = document.querySelector("#previewTitle");
+const downloadButton = document.querySelector("#downloadButton");
 
 let selectedLength = 45;
 let videoData = null;
+let uploadData = null;
+let activeExport = null;
 let player = null;
 let stopCheck = null;
 let latestRequest = 0;
@@ -258,4 +273,185 @@ clipGrid.addEventListener("click", async event => {
       setStatus(`Copy this timestamp link: ${shareUrl}`);
     }
   }
+});
+
+function setUploadStatus(message, error = false) {
+  uploadStatus.textContent = message;
+  uploadStatus.classList.toggle("error", error);
+}
+
+function updateUploadButton() {
+  uploadButton.disabled = !videoFileInput.files?.[0] || !rightsConsent.checked || !uploadReady;
+}
+
+let uploadReady = false;
+fetch("/api/config")
+  .then(response => response.json())
+  .then(config => {
+    uploadReady = Boolean(config.transcriptionConfigured);
+    uploadConfig.textContent = uploadReady
+      ? `Automatic captions are ready. The selected clip's audio is sent to OpenAI for transcription. Max upload: ${Math.floor(config.maxUploadBytes / (1024 * 1024))} MB.`
+      : "Captioning is not configured on this server. The server owner must set OPENAI_API_KEY to enable uploads and exports.";
+    updateUploadButton();
+  })
+  .catch(() => {
+    uploadConfig.textContent = "Could not check the caption service. Refresh the page and try again.";
+  });
+
+videoFileInput.addEventListener("change", () => {
+  const file = videoFileInput.files?.[0];
+  document.querySelector("#fileName").textContent = file
+    ? `${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)`
+    : "Choose a video from your phone or computer";
+  updateUploadButton();
+});
+rightsConsent.addEventListener("change", updateUploadButton);
+
+function readVideoDuration(file) {
+  return new Promise((resolve, reject) => {
+    const probe = document.createElement("video");
+    const sourceUrl = URL.createObjectURL(file);
+    const timeout = window.setTimeout(() => {
+      URL.revokeObjectURL(sourceUrl);
+      reject(new Error("Could not read this video. Try an MP4, MOV, or WebM file."));
+    }, 15000);
+    probe.preload = "metadata";
+    probe.onloadedmetadata = () => {
+      window.clearTimeout(timeout);
+      URL.revokeObjectURL(sourceUrl);
+      if (!Number.isFinite(probe.duration) || probe.duration <= 0) {
+        reject(new Error("This video has no valid duration."));
+      } else {
+        resolve(probe.duration);
+      }
+    };
+    probe.onerror = () => {
+      window.clearTimeout(timeout);
+      URL.revokeObjectURL(sourceUrl);
+      reject(new Error("This video format could not be opened on your device."));
+    };
+    probe.src = sourceUrl;
+  });
+}
+
+function renderUploadClips(clips) {
+  uploadClipGrid.innerHTML = "";
+  uploadClipCount.textContent = `${clips.length} moments`;
+  uploadResults.hidden = false;
+
+  clips.forEach((clip, index) => {
+    const card = document.createElement("article");
+    card.className = "clip-card";
+    card.innerHTML = `
+      <div class="clip-thumb upload-clip-thumb">
+        <span class="time-badge">${formatTime(clip.end - clip.start)}</span>
+      </div>
+      <div class="clip-info">
+        <h3>Moment ${index + 1}</h3>
+        <div class="clip-meta"><span>${formatTime(clip.start)}–${formatTime(clip.end)}</span></div>
+        <button class="clip-action render-clip-button" type="button" data-index="${index}">
+          Render captioned preview
+        </button>
+      </div>
+    `;
+    uploadClipGrid.appendChild(card);
+  });
+}
+
+uploadButton.addEventListener("click", async () => {
+  const file = videoFileInput.files?.[0];
+  if (!file || !rightsConsent.checked || !uploadReady) return;
+  if (file.size > 250 * 1024 * 1024) {
+    setUploadStatus("Video files must be 250 MB or smaller.", true);
+    return;
+  }
+
+  uploadButton.disabled = true;
+  uploadButton.querySelector("span").textContent = "Uploading video...";
+  setUploadStatus("Reading the video and uploading it securely...");
+  uploadResults.hidden = true;
+  renderPreview.hidden = true;
+
+  try {
+    const duration = await readVideoDuration(file);
+    const mimeTypes = {
+      mp4: "video/mp4",
+      mov: "video/quicktime",
+      webm: "video/webm"
+    };
+    const extension = file.name.split(".").pop().toLowerCase();
+    const contentType = file.type || mimeTypes[extension];
+    if (!contentType || !Object.values(mimeTypes).includes(contentType)) {
+      throw new Error("Upload an MP4, MOV, or WebM video file.");
+    }
+
+    const response = await fetch("/api/uploads", {
+      method: "POST",
+      headers: {
+        "Content-Type": contentType,
+        "X-Rights-Confirmed": "true"
+      },
+      body: file
+    });
+    const uploaded = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(uploaded.error || `Upload failed (${response.status}).`);
+
+    setUploadStatus("Finding clip ranges...");
+    const suggestions = await postJson(`/api/uploads/${uploaded.uploadId}/suggestions`, {
+      duration,
+      clipLength: selectedLength
+    });
+    uploadData = {
+      uploadId: uploaded.uploadId,
+      duration,
+      clips: suggestions.clips,
+      filename: file.name
+    };
+    uploadTitle.textContent = file.name;
+    renderUploadClips(uploadData.clips);
+    setUploadStatus(`${suggestions.durationLabel} video uploaded. Render a moment to transcribe speech and preview the finished captions.`);
+  } catch (error) {
+    setUploadStatus(error.message, true);
+  } finally {
+    uploadButton.querySelector("span").textContent = "Upload & find moments";
+    updateUploadButton();
+  }
+});
+
+uploadClipGrid.addEventListener("click", async event => {
+  const button = event.target.closest(".render-clip-button");
+  if (!button || !uploadData) return;
+
+  const clip = uploadData.clips[Number(button.dataset.index)];
+  button.disabled = true;
+  button.textContent = "Transcribing & rendering...";
+  setUploadStatus("Generating speech captions and rendering a vertical MP4. This can take a few minutes...");
+
+  try {
+    const result = await postJson(`/api/uploads/${uploadData.uploadId}/render`, clip);
+    activeExport = result;
+    previewTitle.textContent = `${uploadData.filename} · ${formatTime(clip.start)}–${formatTime(clip.end)}`;
+    downloadButton.disabled = true;
+    renderedVideo.pause();
+    renderedVideo.src = result.previewUrl;
+    renderPreview.hidden = false;
+    renderedVideo.load();
+    renderedVideo.oncanplay = () => {
+      downloadButton.disabled = false;
+      setUploadStatus("Preview the finished 9:16 clip above. Captions are permanently burned in; download when ready.");
+    };
+    renderedVideo.onerror = () => {
+      setUploadStatus("The rendered preview could not load. Render this moment again.", true);
+    };
+    renderPreview.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (error) {
+    setUploadStatus(error.message, true);
+    button.disabled = false;
+    button.textContent = "Render captioned preview";
+  }
+});
+
+downloadButton.addEventListener("click", () => {
+  if (!activeExport || downloadButton.disabled) return;
+  window.location.assign(activeExport.downloadUrl);
 });
