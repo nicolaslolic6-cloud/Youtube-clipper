@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#090a0c" />
+    <title>ClipNova — AI Video Clipper</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="ClipNova home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32"><path d="M12 7.5v17l12-8.5-12-8.5Z" /></svg>
+          </span>
+          <span>Clip<span>Nova</span></span>
+        </a>
+        <div class="header-actions">
+          <button class="icon-button" id="themeButton" aria-label="Toggle theme">
+            <svg viewBox="0 0 24 24"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.64 5.64l1.42 1.42M16.94 16.94l1.42 1.42M18.36 5.64l-1.42 1.42M7.06 16.94l-1.42 1.42" /><circle cx="12" cy="12" r="4" /></svg>
+          </button>
+          <button class="avatar" aria-label="Account">N</button>
+        </div>
+      </header>
+
+      <section class="hero">
+        <div class="eyebrow"><span></span> AI-powered</div>
+        <h1>Turn videos into <em>viral clips</em></h1>
+        <p>Drop a YouTube link and let AI find your best moments.</p>
+      </section>
+
+      <section class="composer" aria-label="Video URL">
+        <div class="url-field">
+          <svg class="link-icon" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l2-2a5 5 0 0 0-7.07-7.07l-1.15 1.15M14 11a5 5 0 0 0-7.54-.54l-2 2a5 5 0 0 0 7.07 7.07l1.15-1.15" /></svg>
+          <input id="urlInput" type="url" placeholder="Paste YouTube link here..." autocomplete="url" />
+        </div>
+        <button class="primary-button" id="generateButton">
+          <span>Generate clips</span>
+          <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg>
+        </button>
+      </section>
+
+      <section class="settings" aria-label="Clip settings">
+        <span>Clip length</span>
+        <div class="segmented" id="lengthOptions">
+          <button data-length="30">30s</button>
+          <button class="active" data-length="45">45s</button>
+          <button data-length="60">60s</button>
+        </div>
+      </section>
+
+      <section class="status" id="status" aria-live="polite"></section>
+
+      <section class="results" id="results" hidden>
+        <div class="results-heading">
+          <div>
+            <span class="results-kicker">Your clips</span>
+            <h2 id="resultTitle">Top moments</h2>
+          </div>
+          <span class="clip-count" id="clipCount">0 clips</span>
+        </div>
+        <div class="clip-grid" id="clipGrid"></div>
+      </section>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>
